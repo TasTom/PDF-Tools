@@ -5,9 +5,20 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
 import { useAuth } from '@/lib/auth';
+import { useWarultActivity } from '@/lib/activity';
+import { TOOLS } from '@/lib/tools';
+
+function formatActivityTime(at: number): string {
+  return new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(at));
+}
 
 /**
- * Compte : identité, quota du jour, déconnexion.
+ * Compte : identité, quota du jour, favoris, activité récente, déconnexion.
  *
  * C'est aussi la page qui rend le quota visible. Sans elle, un utilisateur
  * verrait ses opérations refusées sans comprendre pourquoi.
@@ -15,6 +26,7 @@ import { useAuth } from '@/lib/auth';
 export default function AccountPage() {
   const { user, loading, logout, refresh } = useAuth();
   const router = useRouter();
+  const { entries, favorites, hydrated, toggleFavorite, clearHistory } = useWarultActivity();
 
   // Vrai quand l'utilisateur a lui-même demandé la déconnexion. Sans ce
   // drapeau, le bouton ET la garde ci-dessous declencheraient chacun une
@@ -46,6 +58,19 @@ export default function AccountPage() {
   const utilisees = user.daily_usage;
   const total = user.daily_limit;
   const restantes = Math.max(0, total - utilisees);
+  const favoriteTools = hydrated ? TOOLS.filter(tool => favorites.includes(tool.slug)) : [];
+  const recent = hydrated
+    ? entries
+        .map((entry, index) => ({
+          ...entry,
+          index,
+          tool: TOOLS.find(tool => tool.slug === entry.tool),
+        }))
+        .filter((entry): entry is typeof entry & { tool: NonNullable<typeof entry.tool> } =>
+          Boolean(entry.tool),
+        )
+        .slice(0, 12)
+    : [];
 
   return (
     <div className="mx-auto max-w-2xl px-5 py-16">
@@ -79,6 +104,80 @@ export default function AccountPage() {
           Le quota se réinitialise à minuit.
         </p>
       )}
+
+      <section className="mt-12" aria-labelledby="favoris-titre">
+        <h2
+          id="favoris-titre"
+          className="font-mono text-xs uppercase tracking-[0.1em] text-ink-faint"
+        >
+          Vos favoris
+        </h2>
+        {favoriteTools.length === 0 ? (
+          <p className="mt-3 max-w-measure text-sm text-ink-soft">
+            Aucun favori pour l’instant. Étoilez un outil depuis sa page pour le
+            retrouver ici.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-rule border-y border-rule">
+            {favoriteTools.map(tool => (
+              <li key={tool.slug} className="flex items-center justify-between gap-4 py-3">
+                <Link href={`/tools/${tool.slug}`} className="text-ink hover:text-accent">
+                  {tool.title}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(tool.slug)}
+                  className="font-mono text-xs text-ink-faint hover:text-accent"
+                >
+                  Retirer
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-12" aria-labelledby="activite-titre">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2
+            id="activite-titre"
+            className="font-mono text-xs uppercase tracking-[0.1em] text-ink-faint"
+          >
+            Activité récente
+          </h2>
+          {recent.length > 0 && (
+            <button
+              type="button"
+              onClick={clearHistory}
+              className="font-mono text-xs text-ink-faint hover:text-accent"
+            >
+              Effacer l’historique
+            </button>
+          )}
+        </div>
+        {recent.length === 0 ? (
+          <p className="mt-3 max-w-measure text-sm text-ink-soft">
+            Vos opérations apparaîtront ici. Aucun fichier n’est conservé : seul
+            le nom de l’outil et l’heure sont mémorisés dans ce navigateur.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-rule border-y border-rule">
+            {recent.map(entry => (
+              <li
+                key={`${entry.at}-${entry.index}`}
+                className="flex items-baseline justify-between gap-4 py-3"
+              >
+                <Link href={`/tools/${entry.tool.slug}`} className="text-ink hover:text-accent">
+                  {entry.tool.title}
+                </Link>
+                <span className="font-mono text-xs text-ink-faint">
+                  {formatActivityTime(entry.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-10 flex flex-wrap items-center gap-4">
         <Link

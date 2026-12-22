@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 
 import SiteHeader from '@/components/SiteHeader';
+import SiteFooter from '@/components/SiteFooter';
 import { AuthProvider } from '@/lib/auth';
 import { SITE_URL } from '@/lib/site';
 import './globals.css';
@@ -33,28 +37,55 @@ export const metadata: Metadata = {
   // Sans metadataBase, Next ne peut pas construire les URL absolues des
   // metadonnees et emet un avertissement au build.
   metadataBase: new URL(SITE_URL),
+  applicationName: 'Warult PDF',
   title: {
-    default: 'PDF Tools — dix opérations sur un document',
-    template: '%s · PDF Tools',
+    default: 'Warult PDF — dix opérations sur un document',
+    template: '%s · Warult PDF',
   },
-  alternates: { canonical: '/' },
   description:
     'Fusionner, découper, compresser, convertir, protéger vos PDF. Dix outils gratuits, dans la limite d’un quota quotidien. Les fichiers sont traités le temps de l’opération, puis oubliés.',
   keywords: [
     'pdf', 'fusionner pdf', 'compresser pdf', 'découper pdf',
     'convertir pdf en image', 'protéger pdf', 'filigrane pdf',
   ],
+  manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
     type: 'website',
     locale: 'fr_FR',
     url: SITE_URL,
-    siteName: 'PDF Tools',
-    title: 'PDF Tools — dix opérations sur un document',
+    siteName: 'Warult PDF',
+    title: 'Warult PDF — dix opérations sur un document',
+    description:
+      'Dix outils PDF gratuits, dans la limite d’un quota quotidien. Les fichiers sont traités le temps de l’opération, puis oubliés.',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Warult PDF — dix opérations sur un document',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Warult PDF — dix opérations sur un document',
     description: 'Dix outils PDF gratuits, dans la limite d’un quota quotidien.',
+    images: ['/og-image.png'],
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Le nonce CSP change a chaque requete : le rendu doit avoir lieu a la
+  // demande pour que Next.js l'appose sur ses scripts (voir `middleware.ts`).
+  await headers();
+
   return (
     <html lang="fr" className={`${sans.variable} ${mono.variable}`}>
       <body className="flex min-h-screen flex-col bg-paper text-ink">
@@ -66,16 +97,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
           <main className="flex-1">{children}</main>
 
-          <footer className="mt-24 border-t border-rule">
-            <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-8 sm:flex-row sm:items-baseline sm:justify-between">
-              <p className="max-w-measure text-sm text-ink-soft">
-                Les fichiers sont traités le temps de l’opération, puis oubliés.
-                Aucun stockage, aucune revente.
-              </p>
-              <p className="font-mono text-xs text-ink-faint">© 2026 warult-tools.com</p>
-            </div>
-          </footer>
+          <SiteFooter />
         </AuthProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

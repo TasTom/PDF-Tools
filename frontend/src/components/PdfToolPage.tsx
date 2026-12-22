@@ -5,8 +5,17 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
 import Diagram from '@/components/Diagram';
+import ToolNextSteps from '@/components/ToolNextSteps';
+import ToolGuideLink from '@/components/ToolGuideLink';
 import { entetesAuth, useAuth } from '@/lib/auth';
+import {
+  readToolSettings,
+  recordActivity,
+  saveToolSettings,
+  useWarultActivity,
+} from '@/lib/activity';
 import { getTool } from '@/lib/tools';
+import { readZipEntries, type ZipEntry } from '@/lib/zip';
 
 /** Taille lisible : on reste en Ko tant que le fichier est petit. */
 function formatSize(bytes: number): string {
@@ -45,7 +54,13 @@ function readError(status: number, payload: unknown): string {
   return `Le serveur a répondu ${status}.`;
 }
 
-type Result = { url: string; name: string; archive: boolean };
+type Result = {
+  url: string;
+  name: string;
+  archive: boolean;
+  size: number;
+  entries: ZipEntry[];
+};
 type Phase = 'idle' | 'busy' | 'done';
 
 export default function PdfToolPage({ slug }: { slug: string }) {
@@ -53,13 +68,56 @@ export default function PdfToolPage({ slug }: { slug: string }) {
   const { user, token, loading, refresh } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const { favorites, hydrated, toggleFavorite } = useWarultActivity();
+  const isFavorite = favorites.includes(slug);
 
   const [files, setFiles] = useState<File[]>([]);
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries((tool.params ?? []).map(p => [p.name, p.defaultValue ?? ''])),
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const defaults: Record<string, string> = Object.fromEntries(
+      (tool.params ?? []).map(p => [p.name, p.defaultValue ?? '']),
+    );
+    const stored = readToolSettings(tool.slug);
+    const merged = { ...defaults };
+    for (const key of Object.keys(merged)) {
+      if (typeof stored[key] === 'string') merged[key] = stored[key] as string;
+    }
+    return merged;
+  });
+
+  // Un reglage choisi la derniere fois est retrouve a l'ouverture suivante.
+  const updateValue = (name: string, value: string) => {
+    setValues(current => ({ ...current, [name]: value }));
+    saveToolSettings(tool.slug, { [name]: value });
+  };
+
+  const favoriteButton = (
+    <button
+      type="button"
+      onClick={() => toggleFavorite(slug)}
+      aria-pressed={isFavorite}
+      disabled={!hydrated}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] transition-colors disabled:opacity-0 ${
+        isFavorite
+          ? 'border-accent text-accent'
+          : 'border-rule text-ink-soft hover:border-ink hover:text-ink'
+      }`}
+    >
+      <svg
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill={isFavorite ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.75"
+        aria-hidden="true"
+      >
+        <path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.57L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96L12 2.5z" />
+      </svg>
+      {isFavorite ? 'Favori' : 'Ajouter aux favoris'}
+    </button>
   );
 
   const selectFiles = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,8 +176,10 @@ export default function PdfToolPage({ slug }: { slug: string }) {
       }
 
       const blob = await response.blob();
-      // Une archive ne peut pas s'afficher dans un aperçu intégré.
+      // Une archive ne peut pas s'afficher dans un aperçu intégré : on lit
+      // son sommaire pour montrer ce qu'elle contient.
       const archive = blob.type === 'application/zip';
+      const entries = archive ? await readZipEntries(blob) : [];
       const disposition = response.headers.get('Content-Disposition') ?? '';
       const named = disposition.match(/filename="?([^";]+)"?/);
 
@@ -127,8 +187,11 @@ export default function PdfToolPage({ slug }: { slug: string }) {
         url: URL.createObjectURL(blob),
         name: named ? named[1] : archive ? 'pages.zip' : 'resultat.pdf',
         archive,
+        size: blob.size,
+        entries,
       });
       setPhase('done');
+      recordActivity(slug);
 
       // Le compteur affiche doit suivre ce qui vient d'etre consomme.
       void refresh();
@@ -165,6 +228,7 @@ export default function PdfToolPage({ slug }: { slug: string }) {
               {tool.title}
             </h1>
             <p className="mt-2 max-w-measure text-ink-soft">{tool.blurb}</p>
+            <div className="mt-3">{favoriteButton}</div>
           </div>
         </div>
 
@@ -190,6 +254,9 @@ export default function PdfToolPage({ slug }: { slug: string }) {
             </Link>
           </div>
         </div>
+
+        <ToolGuideLink slug={slug} />
+        <ToolNextSteps slug={slug} />
       </div>
     );
   }
@@ -208,6 +275,7 @@ export default function PdfToolPage({ slug }: { slug: string }) {
           </h1>
           <p className="mt-2 max-w-measure text-ink-soft">{tool.blurb}</p>
         </div>
+        <div className="ml-auto shrink-0 pt-1">{favoriteButton}</div>
       </div>
 
       <div className="grid gap-10 lg:grid-cols-2">
@@ -280,9 +348,7 @@ export default function PdfToolPage({ slug }: { slug: string }) {
                   id={param.name}
                   value={values[param.name] ?? ''}
                   aria-describedby={param.hint ? `${param.name}-aide` : undefined}
-                  onChange={event =>
-                    setValues({ ...values, [param.name]: event.target.value })
-                  }
+                  onChange={event => updateValue(param.name, event.target.value)}
                   className="mt-1.5 w-full rounded-sm border border-rule bg-white px-3 py-2.5 text-ink"
                 >
                   {param.options?.map(option => (
@@ -297,9 +363,7 @@ export default function PdfToolPage({ slug }: { slug: string }) {
                   type="text"
                   value={values[param.name] ?? ''}
                   aria-describedby={param.hint ? `${param.name}-aide` : undefined}
-                  onChange={event =>
-                    setValues({ ...values, [param.name]: event.target.value })
-                  }
+                  onChange={event => updateValue(param.name, event.target.value)}
                   className="mt-1.5 w-full rounded-sm border border-rule bg-white px-3 py-2.5 text-ink"
                 />
               )}
@@ -347,11 +411,43 @@ export default function PdfToolPage({ slug }: { slug: string }) {
             {phase === 'done' && result ? (
               <div className="flex w-full flex-col gap-5">
                 {result.archive ? (
-                  <div className="py-6">
+                  <div className="w-full">
                     <p className="font-medium text-ink">Archive prête</p>
                     <p className="mt-1 max-w-measure text-sm text-ink-soft">
                       {tool.archiveNote}
                     </p>
+                    {result.entries.length > 0 ? (
+                      <div className="mt-4">
+                        <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">
+                          {result.entries.length} fichier{result.entries.length > 1 ? 's' : ''} ·{' '}
+                          {formatSize(result.size)}
+                        </p>
+                        <ul className="mt-2 divide-y divide-rule border-y border-rule">
+                          {result.entries.slice(0, 8).map((entry, index) => (
+                            <li
+                              key={`${entry.name}-${index}`}
+                              className="flex items-baseline justify-between gap-4 py-1.5"
+                            >
+                              <span className="truncate font-mono text-xs text-ink">
+                                {entry.name}
+                              </span>
+                              <span className="shrink-0 font-mono text-xs text-ink-faint">
+                                {formatSize(entry.size)}
+                              </span>
+                            </li>
+                          ))}
+                          {result.entries.length > 8 && (
+                            <li className="py-1.5 text-xs text-ink-soft">
+                              et {result.entries.length - 8} autre{result.entries.length - 8 > 1 ? 's' : ''} fichier{result.entries.length - 8 > 1 ? 's' : ''}
+                            </li>
+                          )}
+                        </ul>
+                      </div>
+                    ) : (
+                      <p className="mt-3 font-mono text-xs text-ink-faint">
+                        Archive ZIP · {formatSize(result.size)}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <iframe
@@ -388,6 +484,9 @@ export default function PdfToolPage({ slug }: { slug: string }) {
           </div>
         </div>
       </div>
+
+      <ToolGuideLink slug={slug} />
+      <ToolNextSteps slug={slug} />
     </div>
   );
 }

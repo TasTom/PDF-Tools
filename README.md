@@ -1,4 +1,6 @@
-# PDF Tools
+# Warult PDF
+
+Nom public : **Warult PDF** (sous-domaine `pdf.warult-tools.com`, ex-« PDF Tools »).
 
 Outils PDF gratuits en ligne — fusionner, découper, compresser, convertir et protéger vos fichiers PDF.
 

@@ -1,7 +1,13 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import Diagram from '@/components/Diagram';
+import ResumeTool from '@/components/ResumeTool';
 import { TOOLS } from '@/lib/tools';
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+};
 
 /**
  * L'accueil EST le sommaire. Pas de heros centre, pas de paragraphes de vente,
@@ -26,7 +32,7 @@ export default function Home() {
     <div className="mx-auto max-w-6xl px-5">
       <div className="pt-12 pb-14 sm:pt-16">
         <h1 className="text-[32px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[40px]">
-          PDF Tools
+          Warult PDF
         </h1>
         <p className="mt-4 max-w-measure text-lg text-ink-soft">
           Dix opérations sur un document. Gratuit, dans la limite d’un quota
@@ -35,6 +41,7 @@ export default function Home() {
         <p className="mt-2 max-w-measure text-ink-faint">
           Un compte est nécessaire, et vos fichiers ne sont pas conservés.
         </p>
+        <ResumeTool />
       </div>
 
       <div className="space-y-12 pb-4">
@@ -75,6 +82,19 @@ export default function Home() {
             </div>
           </section>
         ))}
+      </div>
+
+      <div className="mt-12 flex flex-col gap-3 border-t border-rule py-8 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-measure text-sm text-ink-soft">
+          Dix guides pratiques détaillent chaque opération, ses limites et les
+          erreurs fréquentes.
+        </p>
+        <Link
+          href="/guides"
+          className="inline-flex shrink-0 items-center font-mono text-xs uppercase tracking-[0.1em] text-accent hover:underline"
+        >
+          Lire les guides →
+        </Link>
       </div>
     </div>
   );
